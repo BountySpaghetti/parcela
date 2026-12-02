@@ -1,0 +1,105 @@
+
+== 1/7 reset artifacts
+
+== 2/7 ctg build
+✔ Contract built: parcela
+ℹ   WASM: ./target/wasm32v1-none/release/parcela.wasm
+⚠ 
+⚠ Next: npx ctg deploy parcela --network testnet --source <identity>
+⚠ The frontend needs contractId in caatinga.artifacts.json; build alone is not enough.
+
+== 3/7 upload WASM, then ctg estimate deploy
+wasm hash: 43366d0a82a0777253f115990f96b029d1538a1491571d1bbbd7e52ce42f76ea
+ℹ Network: testnet (flag)
+ℹ Deploy estimate: parcela
+ℹ WASM: target/wasm32v1-none/release/parcela.wasm
+ℹ Inclusion fee: 100 stroops
+ℹ Resource fee: 115682 stroops
+ℹ Total (estimate): 115782 stroops
+⚠ Advisory estimate only — actual fees may differ under network congestion or contract complexity.
+
+== 4/7 ctg deploy
+ℹ Network: testnet (flag)
+✔ Deploy complete
+
+ℹ [deployed] parcela
+ℹ   Contract ID: CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV
+ℹ Artifacts updated: caatinga.artifacts.json
+
+✔ Wire complete
+ℹ   parcela.asset
+ℹ   parcela.fee_bps
+ℹ   parcela.fee_to
+Warning: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1; binding output may differ.
+  Pin @stellar/stellar-sdk to the last-tested version in package.json, or update Caatinga fixtures after validating generate output.
+
+✔ Bindings generated
+ℹ   parcela → ./bindings/parcela
+
+ℹ Next:
+ℹ   npm run dev
+   fee: 97023 stroops
+
+== 5/7 ctg deploy again: nothing to do
+ℹ Network: testnet (flag)
+✔ Deploy complete
+
+ℹ [skipped] parcela — already deployed on testnet
+ℹ   Contract ID: CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV
+ℹ Artifacts updated: caatinga.artifacts.json
+
+✔ Wire complete
+ℹ   parcela.asset
+ℹ   parcela.fee_bps
+ℹ   parcela.fee_to
+
+== 6/7 prepay rent: extend the contract instance and code by 90 days
+   instance live until ledger 7601180
+   fee: 1086624 stroops
+   code live until ledger 7601181
+   fee: 274106501 stroops
+
+== 7/7 ctg status --strict, ctg smoke, ctg doctor
+✔ Project: parcela
+
+ℹ Network: testnet (flag)
+ℹ CONTRACT  CONTRACT ID  WASM HASH  DEPLOYED  BINDINGS  DEPS
+ℹ ────────  ───────────  ─────────  ────────  ────────  ────
+ℹ parcela   CBPVH…ICCV   43366d0a   ✓         fresh     —
+ℹ Network: testnet (flag)
+✔ parcela.version
+✔ parcela.plan_count
+✔ Smoke passed (2 reads)
+ℹ Caatinga Doctor
+
+ℹ ✓ Node.js 22.23.5
+ℹ ✓ Stellar CLI 23.3.0
+ℹ ✓ @stellar/stellar-sdk 17.5.0 (1 warning)
+ℹ   ! STELLAR_SDK_UNTESTED_VERSION: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1; binding output may differ.
+ℹ ✓ rustc 1.97.0 (2d8144b78 2026-07-07)
+ℹ ✓ wasm32v1-none target installed
+ℹ ✓ Project dependencies installed
+ℹ ✓ caatinga.config.ts found
+ℹ ✓ caatinga.artifacts.json found
+ℹ ✓ network testnet found
+ℹ ✓ source identity (skipped — no --source provided)
+
+⚠ Running @caatinga/cli 3.14.0, but the 'latest' npm tag is 3.14.1 — update with: npm install -g @caatinga/cli@latest
+
+ℹ Network: testnet (flag)
+
+ℹ Deploy coverage (testnet):
+ℹ ✓ parcela — CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV
+
+ℹ Bindings (testnet):
+ℹ ✓ parcela — bindings fresh
+
+ℹ Version matrix (minimum):
+ℹ   Stellar CLI: >= 23 (28 recommended)
+ℹ   @stellar/stellar-sdk: >= 13
+ℹ   soroban-sdk (from contract Cargo.toml):
+ℹ     parcela: (not found in contracts/parcela/Cargo.toml)
+
+ℹ Status: ready
+ℹ Production checklist: docs/production-readiness.md
+ℹ Known networks: testnet, mainnet

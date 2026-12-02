@@ -1,0 +1,21 @@
+{
+  "name": "parcela",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "cargo test",
+    "setup-asset": "./scripts/setup-asset.sh",
+    "deploy": "ctg deploy --network testnet --source ${CAATINGA_SOURCE:-parcela-platform}",
+    "status": "ctg status --network testnet --strict",
+    "demo": "./scripts/demo.sh",
+    "costs": "./scripts/costs.sh"
+  },
+  "devDependencies": {
+    "@caatinga/cli": "3.14.0",
+    "@caatinga/core": "3.14.0"
+  },
+  "dependencies": {
+    "buffer": "^6.0.3"
+  }
+}

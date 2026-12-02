@@ -1,0 +1,35 @@
+{
+  "project": "parcela",
+  "networks": {
+    "testnet": {
+      "contracts": {
+        "parcela": {
+          "contractId": "CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV",
+          "wasmHash": "43366d0a82a0777253f115990f96b029d1538a1491571d1bbbd7e52ce42f76ea",
+          "deployedAt": "2026-12-02T23:18:57.681Z",
+          "sourcePath": "./contracts/parcela",
+          "wasmPath": "./target/wasm32v1-none/release/parcela.wasm",
+          "dependencies": [],
+          "resolvedDeployArgs": {
+            "admin": "GD5QCVCD7HWYUM3TREM2A6UOMMEICCJSMXICEEEQLKYVILSQPL2VEMDR",
+            "asset": "CDZFQVUKIXTXKCPBZBSGOVGF4MLRLGBA2CNPGN4JC6LCYO5LYCJ7TNG3",
+            "fee_bps": 100,
+            "fee_to": "GD5QCVCD7HWYUM3TREM2A6UOMMEICCJSMXICEEEQLKYVILSQPL2VEMDR",
+            "max_missed": 2
+          },
+          "metadata": {
+            "rustcVersion": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+            "caatingaVersion": "3.14.0",
+            "network": "testnet",
+            "timestamp": "2026-12-02T23:18:57.680Z",
+            "checksum": "43366d0a82a0777253f115990f96b029d1538a1491571d1bbbd7e52ce42f76ea"
+          }
+        }
+      },
+      "dependencyGraph": {
+        "parcela": []
+      }
+    }
+  },
+  "version": 2
+}

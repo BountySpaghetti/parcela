@@ -1,0 +1,104 @@
+
+== Starting balances (the buyer is topped up to 400 BRLT so the run can be repeated)
+   parcela-buyer      400.0 BRLT
+   parcela-merchant   279.0 BRLT
+   parcela-investor   2022.95 BRLT
+   parcela-platform   3.05 BRLT
+
+== A1. the merchant offers 3 x 100 BRLT, every 60s, 30s grace, 5 BRLT late fee
+   plan id: 1
+   fee: 1309107 stroops (4a6560429d5894f67d0124242799cee5b02ef41563b2944cc42ae56d542fd10e)
+
+== A2. the buyer accepts: one signature for the plan and the BRLT allowance
+ℹ Method: accept_plan
+ℹ {"beneficiary":"GAR5OEK4VN3OSZQ4VRKYQCNYZKAYC736FWK2GX4OTHMTYU6PHU2GARBX","buyer":"GC4OOPCHHFHI5SOF3PKA4BTX3QLQW3JKIHHMGH7A2LUAVMEGJ3K4LSAJ","count":3,"due_at":1796253684,"failed_attempts":0,"grace":30,"installment":"1000000000","late_fee":"50000000","late_periods":0,"listed_price":null,"merchant":"GAR5OEK4VN3OSZQ4VRKYQCNYZKAYC736FWK2GX4OTHMTYU6PHU2GARBX","missed":0,"outstanding":"1000000000","paid":0,"period":60,"status":"Active","total_paid":"0"}
+   fee: 9903 stroops (14c39b6daca2367944a5dca53b33782c8d1344349eb5191cd255ea56e0769f6c)
+
+== A3. installment 1 is due: anyone can collect
+   waiting 39s for testnet time to pass 1796253692
+ℹ Method: collect
+ℹ {"amount":"1000000000","fee":"10000000","outstanding":"1000000000","paid":1,"status":"Active"}
+   fee: 14711 stroops (5391269d3bcd6837910bc8ea6c6c113dbf4fcb1af696d8c821a5ae7306e2ceda)
+
+== A4. the merchant sells the remaining two installments to an investor for 180 BRLT
+ℹ Method: list_receivable
+   fee: 32815 stroops (62c4134c0dad511abd06ca56594016562078c84ec6d0c29e9cf9e86d47864fcf)
+ℹ Method: buy_receivable
+   fee: 10156 stroops (ec032e6866afc3f5a3435ecce9b729673d12e4468be5b370ada9daecf61f81c6)
+   parcela-merchant   558.0 BRLT
+   parcela-investor   1842.95 BRLT
+
+== A5. the buyer spends most of their BRLT elsewhere and keeps 40
+   parcela-buyer      40.0 BRLT
+
+== A6. installment 2 is due: only 40 is available, so 40 is collected and 60 stays owed
+   waiting 34s for testnet time to pass 1796253752
+ℹ Method: collect
+ℹ {"amount":"400000000","fee":"4000000","outstanding":"600000000","paid":1,"status":"Active"}
+   fee: 14711 stroops (e260e96eaa6c4ff33fa09832d7f7a2b727361b063f9d185912d98a963dd87104)
+
+== A7. past the grace period with nothing left: late fee, failed attempt, no revert
+   waiting 26s for testnet time to pass 1796253784
+ℹ Method: collect
+ℹ {"amount":"0","fee":"0","outstanding":"650000000","paid":1,"status":"Active"}
+   fee: 6380 stroops (2119f269d7fe4b8a26f70220b64aee7be8c563842b42b9ed20ce1b030344951e)
+   outstanding: 650000000 (60 + 5 late fee) | missed: 1 | failed attempts: 1
+
+== A8. the buyer gets paid and settles installment 2 directly
+ℹ Method: pay
+ℹ {"amount":"650000000","fee":"6500000","outstanding":"1000000000","paid":2,"status":"Active"}
+   fee: 13781 stroops (f0d402172caa3cb43e6c754401b7d3d28b34f6ef841b5edfb9d245cf78f703c9)
+
+== A9. installment 3 is due and collected: the plan is complete
+   waiting 10s for testnet time to pass 1796253812
+ℹ Method: collect
+ℹ {"amount":"1000000000","fee":"10000000","outstanding":"0","paid":3,"status":"Completed"}
+   fee: 22269 stroops (a9ac4ef1c3463f0aa708f6ffd1ba590f9ab3fc6e3f7570fd7586ce523c37bb1b)
+   status: Completed | total paid: 3050000000
+   parcela-buyer      135.0 BRLT
+   parcela-merchant   558.0 BRLT
+   parcela-investor   2045.9 BRLT
+   parcela-platform   6.1 BRLT
+
+== B1. a plan for a buyer with no BRLT
+   plan id: 2
+   fee: 1310313 stroops (a9e3df80169d4c394ea027ff85e1939b4dc19f62ae81760ee3c78f967c67027b)
+ℹ Method: accept_plan
+ℹ {"beneficiary":"GAR5OEK4VN3OSZQ4VRKYQCNYZKAYC736FWK2GX4OTHMTYU6PHU2GARBX","buyer":"GC3GK4YETHGN5IIQBQ2GJKMT7AJ6DDDCZLG53UQTAT7DTVEE4VDSP3XN","count":2,"due_at":1796253847,"failed_attempts":0,"grace":10,"installment":"500000000","late_fee":"20000000","late_periods":0,"listed_price":null,"merchant":"GAR5OEK4VN3OSZQ4VRKYQCNYZKAYC736FWK2GX4OTHMTYU6PHU2GARBX","missed":0,"outstanding":"500000000","paid":0,"period":30,"status":"Active","total_paid":"0"}
+   fee: 14331 stroops (de8a4c43675853aca252ed7bdc6b07da905d0b76368ac921df1d532b354a0940)
+
+== B3. due: nothing to collect, recorded as a failed attempt
+   waiting 22s for testnet time to pass 1796253855
+ℹ Method: collect
+ℹ {"amount":"0","fee":"0","outstanding":"520000000","paid":0,"status":"Active"}
+   fee: 6373 stroops (00d852c28a8422270a1c86ce0f302e2722edd2954886e4bdd04c58eeeb012b39)
+
+== B4. past grace: first missed period
+   waiting 3s for testnet time to pass 1796253867
+ℹ Method: collect
+ℹ {"amount":"0","fee":"0","outstanding":"520000000","paid":0,"status":"Active"}
+   fee: 5983 stroops (00ad6b257d8208a9cf3d9f02b9003232d0b615703e3f4697713cea85e96bd2ce)
+
+== B5. a full period later: second missed period, the plan defaults
+   waiting 24s for testnet time to pass 1796253897
+ℹ Method: collect
+ℹ {"amount":"0","fee":"0","outstanding":"540000000","paid":0,"status":"Defaulted"}
+   fee: 13988 stroops (356bd6394ede0c9c1b8fb27341adb5ee76119c3d924a79dd4a7ebf02e7ad8434)
+   status: Defaulted | missed: 2 | failed attempts: 3
+
+== fees recorded in docs/evidence/fees.csv
+step,operation,signer,fee_stroops,tx_hash
+A1,parcela.create_plan,parcela-merchant,1309107,4a6560429d5894f67d0124242799cee5b02ef41563b2944cc42ae56d542fd10e
+A2,parcela.accept_plan,parcela-buyer,9903,14c39b6daca2367944a5dca53b33782c8d1344349eb5191cd255ea56e0769f6c
+A3,parcela.collect,parcela-platform,14711,5391269d3bcd6837910bc8ea6c6c113dbf4fcb1af696d8c821a5ae7306e2ceda
+A4a,parcela.list_receivable,parcela-merchant,32815,62c4134c0dad511abd06ca56594016562078c84ec6d0c29e9cf9e86d47864fcf
+A4b,parcela.buy_receivable,parcela-investor,10156,ec032e6866afc3f5a3435ecce9b729673d12e4468be5b370ada9daecf61f81c6
+A6,parcela.collect,parcela-platform,14711,e260e96eaa6c4ff33fa09832d7f7a2b727361b063f9d185912d98a963dd87104
+A7,parcela.collect,parcela-platform,6380,2119f269d7fe4b8a26f70220b64aee7be8c563842b42b9ed20ce1b030344951e
+A8,parcela.pay,parcela-buyer,13781,f0d402172caa3cb43e6c754401b7d3d28b34f6ef841b5edfb9d245cf78f703c9
+A9,parcela.collect,parcela-platform,22269,a9ac4ef1c3463f0aa708f6ffd1ba590f9ab3fc6e3f7570fd7586ce523c37bb1b
+B1,parcela.create_plan,parcela-merchant,1310313,a9e3df80169d4c394ea027ff85e1939b4dc19f62ae81760ee3c78f967c67027b
+B2,parcela.accept_plan,parcela-buyer2,14331,de8a4c43675853aca252ed7bdc6b07da905d0b76368ac921df1d532b354a0940
+B3,parcela.collect,parcela-platform,6373,00d852c28a8422270a1c86ce0f302e2722edd2954886e4bdd04c58eeeb012b39
+B4,parcela.collect,parcela-platform,5983,00ad6b257d8208a9cf3d9f02b9003232d0b615703e3f4697713cea85e96bd2ce
+B5,parcela.collect,parcela-platform,13988,356bd6394ede0c9c1b8fb27341adb5ee76119c3d924a79dd4a7ebf02e7ad8434

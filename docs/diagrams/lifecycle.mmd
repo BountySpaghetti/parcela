@@ -1,0 +1,16 @@
+stateDiagram-v2
+    direction TB
+    [*] --> Pending: merchant create_plan
+    Pending --> Cancelled: merchant cancel_plan
+    Pending --> Active: buyer accept_plan
+    Active --> Active: collect or pay
+    Active --> Completed: last installment paid
+    Active --> Defaulted: too many missed periods
+    note right of Active
+        each collect or pay is full, partial or a failed attempt;
+        a late fee is added for every period overdue past grace
+    end note
+    note left of Pending
+        accepting signs the plan and the
+        BRLT allowance in one signature
+    end note
