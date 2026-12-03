@@ -4,11 +4,11 @@ extern crate std;
 use super::*;
 use soroban_sdk::{
     testutils::{
-        Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _, Ledger, MockAuth,
-        MockAuthInvoke,
+        Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _, IssuerFlags, Ledger,
+        MockAuth, MockAuthInvoke,
     },
     token::{StellarAssetClient, TokenClient},
-    Address, Env, IntoVal, Symbol,
+    Address, Env, Event as _, IntoVal, Symbol,
 };
 
 const UNIT: i128 = 10_000_000; // 7 decimals, like any Stellar asset
@@ -31,7 +31,10 @@ impl T {
         env.mock_all_auths();
         env.ledger().set_timestamp(START);
         let issuer = Address::generate(&env);
-        let brl = env.register_stellar_asset_contract_v2(issuer).address();
+        let sac = env.register_stellar_asset_contract_v2(issuer);
+        // Lets the tests freeze accounts, like a regulated BRL issuer could.
+        sac.issuer().set_flag(IssuerFlags::RevocableFlag);
+        let brl = sac.address();
         let admin = Address::generate(&env);
         let fee_to = Address::generate(&env);
         // 1% fee, default after 2 missed installments
@@ -122,7 +125,14 @@ fn collect_before_the_due_date_is_refused() {
 fn accepting_signs_the_plan_and_the_allowance_in_one_tree() {
     let t = T::new();
     let id = t.parcela.create_plan(
-        &t.merchant, &t.buyer, &(100 * UNIT), &3, &(30 * DAY), &(5 * DAY), &(5 * UNIT), &(START + 30 * DAY),
+        &t.merchant,
+        &t.buyer,
+        &(100 * UNIT),
+        &3,
+        &(30 * DAY),
+        &(5 * DAY),
+        &(5 * UNIT),
+        &(START + 30 * DAY),
     );
     t.parcela.accept_plan(&id);
     let auths = t.env.auths();
@@ -146,7 +156,10 @@ fn accepting_signs_the_plan_and_the_allowance_in_one_tree() {
         _ => panic!("expected the nested approve"),
     }
     // (100 + 5 possible late fee) x 3
-    assert_eq!(TokenClient::new(&t.env, &t.brl).allowance(&t.buyer, &t.parcela.address), 315 * UNIT);
+    assert_eq!(
+        TokenClient::new(&t.env, &t.brl).allowance(&t.buyer, &t.parcela.address),
+        315 * UNIT
+    );
 }
 
 /// Collecting needs nobody's signature: the contract is the spender.
@@ -164,7 +177,14 @@ fn anyone_can_collect_and_the_money_only_goes_to_the_beneficiary() {
 fn only_the_buyer_can_accept() {
     let t = T::new();
     let id = t.parcela.create_plan(
-        &t.merchant, &t.buyer, &(100 * UNIT), &3, &(30 * DAY), &(5 * DAY), &(5 * UNIT), &(START + 30 * DAY),
+        &t.merchant,
+        &t.buyer,
+        &(100 * UNIT),
+        &3,
+        &(30 * DAY),
+        &(5 * DAY),
+        &(5 * UNIT),
+        &(START + 30 * DAY),
     );
     let attacker = Address::generate(&t.env);
     t.env.mock_auths(&[MockAuth {
@@ -208,9 +228,18 @@ fn an_empty_balance_records_a_failed_attempt_instead_of_reverting() {
     t.drain_buyer_to(0);
     t.at(START + 30 * DAY);
     let p = t.parcela.collect(&id);
-    let events = std::format!("{:?}", t.env.events().all().filter_by_contract(&t.parcela.address));
-    assert!(events.contains("payment_failed"), "the failure is published as an event");
-    assert_eq!((p.amount, p.outstanding, p.status), (0, 100 * UNIT, PlanStatus::Active));
+    let events = std::format!(
+        "{:?}",
+        t.env.events().all().filter_by_contract(&t.parcela.address)
+    );
+    assert!(
+        events.contains("payment_failed"),
+        "the failure is published as an event"
+    );
+    assert_eq!(
+        (p.amount, p.outstanding, p.status),
+        (0, 100 * UNIT, PlanStatus::Active)
+    );
     let plan = t.parcela.plan(&id);
     assert_eq!((plan.failed_attempts, plan.missed), (1, 0));
 }
@@ -227,7 +256,10 @@ fn a_partial_balance_is_collected_and_the_rest_stays_owed() {
 
     t.mint(&t.buyer, 500 * UNIT);
     let p = t.parcela.collect(&id);
-    assert_eq!((p.amount, p.outstanding, p.paid), (60 * UNIT, 100 * UNIT, 1));
+    assert_eq!(
+        (p.amount, p.outstanding, p.paid),
+        (60 * UNIT, 100 * UNIT, 1)
+    );
     assert_eq!(t.parcela.plan(&id).due_at, START + 60 * DAY);
 }
 
@@ -252,11 +284,17 @@ fn late_fee_is_charged_once_per_overdue_period() {
     t.parcela.collect(&id);
     t.parcela.collect(&id);
     let plan = t.parcela.plan(&id);
-    assert_eq!((plan.outstanding, plan.missed, plan.failed_attempts), (105 * UNIT, 1, 2));
+    assert_eq!(
+        (plan.outstanding, plan.missed, plan.failed_attempts),
+        (105 * UNIT, 1, 2)
+    );
 
     t.mint(&t.buyer, 200 * UNIT);
     let p = t.parcela.collect(&id);
-    assert_eq!((p.amount, p.paid, p.status), (105 * UNIT, 1, PlanStatus::Active));
+    assert_eq!(
+        (p.amount, p.paid, p.status),
+        (105 * UNIT, 1, PlanStatus::Active)
+    );
 }
 
 #[test]
@@ -288,7 +326,10 @@ fn a_buyer_who_never_pays_defaults_after_two_overdue_periods() {
     assert_eq!((p.outstanding, p.status), (105 * UNIT, PlanStatus::Active));
     t.at(START + 65 * DAY + 1);
     let p = t.parcela.collect(&id);
-    assert_eq!((p.outstanding, p.status), (110 * UNIT, PlanStatus::Defaulted));
+    assert_eq!(
+        (p.outstanding, p.status),
+        (110 * UNIT, PlanStatus::Defaulted)
+    );
     assert_eq!(t.parcela.plan(&id).missed, 2);
 }
 
@@ -303,7 +344,10 @@ fn catching_up_on_a_late_installment_does_not_default() {
     t.mint(&t.buyer, 500 * UNIT);
     // Pays the late first installment (100 + 5) before a second period passes.
     let p = t.parcela.collect(&id);
-    assert_eq!((p.amount, p.paid, p.status), (105 * UNIT, 1, PlanStatus::Active));
+    assert_eq!(
+        (p.amount, p.paid, p.status),
+        (105 * UNIT, 1, PlanStatus::Active)
+    );
 }
 
 #[test]
@@ -373,10 +417,16 @@ fn buying_signs_the_purchase_and_the_payment_in_one_tree() {
 fn an_unlisted_receivable_cannot_be_bought() {
     let t = T::new();
     let id = t.open_plan();
-    assert_eq!(t.parcela.try_buy_receivable(&id, &t.investor), Err(Ok(Error::NotListed)));
+    assert_eq!(
+        t.parcela.try_buy_receivable(&id, &t.investor),
+        Err(Ok(Error::NotListed))
+    );
     t.parcela.list_receivable(&id, &(10 * UNIT));
     t.parcela.unlist_receivable(&id);
-    assert_eq!(t.parcela.try_buy_receivable(&id, &t.investor), Err(Ok(Error::NotListed)));
+    assert_eq!(
+        t.parcela.try_buy_receivable(&id, &t.investor),
+        Err(Ok(Error::NotListed))
+    );
 }
 
 // ----------------------------------------------------------------- other
@@ -386,14 +436,26 @@ fn allowances_for_several_plans_add_up() {
     let t = T::new();
     t.open_plan();
     t.open_plan();
-    assert_eq!(TokenClient::new(&t.env, &t.brl).allowance(&t.buyer, &t.parcela.address), 630 * UNIT);
+    assert_eq!(
+        TokenClient::new(&t.env, &t.brl).allowance(&t.buyer, &t.parcela.address),
+        630 * UNIT
+    );
 }
 
 #[test]
 fn bad_terms_are_rejected() {
     let t = T::new();
     let bad = |installment: i128, count: u32, period: u64, grace: u64| {
-        t.parcela.try_create_plan(&t.merchant, &t.buyer, &installment, &count, &period, &grace, &0, &START)
+        t.parcela.try_create_plan(
+            &t.merchant,
+            &t.buyer,
+            &installment,
+            &count,
+            &period,
+            &grace,
+            &0,
+            &START,
+        )
     };
     assert_eq!(bad(0, 3, DAY, 0), Err(Ok(Error::InvalidTerms)));
     assert_eq!(bad(UNIT, 0, DAY, 0), Err(Ok(Error::InvalidTerms)));
@@ -403,12 +465,166 @@ fn bad_terms_are_rejected() {
 #[test]
 fn a_pending_plan_can_be_cancelled_but_not_an_active_one() {
     let t = T::new();
-    let id = t.parcela.create_plan(
-        &t.merchant, &t.buyer, &UNIT, &1, &DAY, &0, &0, &START,
-    );
+    let id = t
+        .parcela
+        .create_plan(&t.merchant, &t.buyer, &UNIT, &1, &DAY, &0, &0, &START);
     t.parcela.cancel_plan(&id);
     assert_eq!(t.parcela.plan(&id).status, PlanStatus::Cancelled);
     assert_eq!(t.parcela.try_accept_plan(&id), Err(Ok(Error::NotPending)));
     let id2 = t.open_plan();
     assert_eq!(t.parcela.try_cancel_plan(&id2), Err(Ok(Error::NotPending)));
+}
+
+// ------------------------------------------------- receive-side failures
+
+fn freeze(t: &T, who: &Address, frozen: bool) {
+    StellarAssetClient::new(&t.env, &t.brl).set_authorized(who, &!frozen);
+}
+
+/// The merchant can't receive the asset (frozen by the issuer, which is
+/// what a missing trustline looks like to the contract too). The buyer's
+/// payment is still taken and booked; the merchant's part is held until
+/// they claim it, and the fee is delivered as usual.
+#[test]
+fn a_recipient_who_cannot_receive_gets_the_payment_held_not_a_revert() {
+    let t = T::new();
+    let id = t.open_plan();
+    freeze(&t, &t.merchant, true);
+    t.at(START + 30 * DAY);
+    let p = t.parcela.collect(&id);
+    assert_eq!(p.amount, 100 * UNIT);
+    let held = PaymentHeld {
+        id,
+        to: t.merchant.clone(),
+        amount: 99 * UNIT,
+    };
+    assert!(t
+        .env
+        .events()
+        .all()
+        .filter_by_contract(&t.parcela.address)
+        .events()
+        .contains(&held.to_xdr(&t.env, &t.parcela.address)));
+    assert_eq!(t.parcela.plan(&id).paid, 1);
+    assert_eq!(t.bal(&t.buyer), 900 * UNIT);
+    assert_eq!(t.bal(&t.fee_to), UNIT);
+    assert_eq!(t.parcela.held(&t.merchant), 99 * UNIT);
+    assert_eq!(t.bal(&t.parcela.address), 99 * UNIT);
+
+    // Claiming while still frozen fails and keeps the money held.
+    assert!(t.parcela.try_claim(&t.merchant).is_err());
+    assert_eq!(t.parcela.held(&t.merchant), 99 * UNIT);
+
+    freeze(&t, &t.merchant, false);
+    assert_eq!(t.parcela.claim(&t.merchant), 99 * UNIT);
+    assert_eq!(t.bal(&t.merchant), 99 * UNIT);
+    assert_eq!(t.parcela.held(&t.merchant), 0);
+    assert_eq!(t.bal(&t.parcela.address), 0);
+    assert_eq!(
+        t.parcela.try_claim(&t.merchant),
+        Err(Ok(Error::NothingHeld))
+    );
+}
+
+#[test]
+fn held_payments_add_up_across_collections_and_the_fee_account() {
+    let t = T::new();
+    let id = t.open_plan();
+    freeze(&t, &t.merchant, true);
+    freeze(&t, &t.fee_to, true);
+    t.at(START + 30 * DAY);
+    t.parcela.collect(&id);
+    t.at(START + 60 * DAY);
+    t.parcela.collect(&id);
+    assert_eq!(t.parcela.held(&t.merchant), 198 * UNIT);
+    assert_eq!(t.parcela.held(&t.fee_to), 2 * UNIT);
+    assert_eq!(t.bal(&t.parcela.address), 200 * UNIT);
+    assert_eq!(t.parcela.plan(&id).paid, 2);
+}
+
+/// A direct payment to a frozen beneficiary is held the same way.
+#[test]
+fn a_direct_payment_to_a_frozen_beneficiary_is_held() {
+    let t = T::new();
+    let id = t.open_plan();
+    freeze(&t, &t.merchant, true);
+    t.parcela.pay(&id, &(100 * UNIT));
+    assert_eq!(t.parcela.held(&t.merchant), 99 * UNIT);
+    assert_eq!(t.parcela.plan(&id).paid, 1);
+}
+
+/// A buyer whose own account can't use the asset is a failed attempt.
+#[test]
+fn a_frozen_buyer_is_a_failed_payment_not_a_revert() {
+    let t = T::new();
+    let id = t.open_plan();
+    freeze(&t, &t.buyer, true);
+    t.at(START + 30 * DAY);
+    let p = t.parcela.collect(&id);
+    assert_eq!(p.amount, 0);
+    assert_eq!(t.parcela.plan(&id).failed_attempts, 1);
+}
+
+// ------------------------------------------------------------- early payoff
+
+#[test]
+fn paying_off_early_settles_every_remaining_installment() {
+    let t = T::new();
+    let id = t.open_plan();
+    t.at(START + 30 * DAY);
+    t.parcela.collect(&id);
+    let p = t.parcela.pay_off(&id);
+    assert_eq!(
+        (p.amount, p.fee, p.paid, p.status),
+        (200 * UNIT, 2 * UNIT, 3, PlanStatus::Completed)
+    );
+    let plan = t.parcela.plan(&id);
+    assert_eq!((plan.total_paid, plan.outstanding), (300 * UNIT, 0));
+    assert_eq!(t.bal(&t.merchant), 297 * UNIT);
+    assert_eq!(t.bal(&t.buyer), 700 * UNIT);
+    assert_eq!(t.parcela.try_collect(&id), Err(Ok(Error::NotActive)));
+}
+
+#[test]
+fn paying_off_a_late_plan_includes_the_late_fees() {
+    let t = T::new();
+    let id = t.open_plan();
+    t.at(START + 30 * DAY + 6 * DAY); // one period late
+    let p = t.parcela.pay_off(&id);
+    assert_eq!(p.amount, 305 * UNIT);
+}
+
+#[test]
+fn a_defaulted_buyer_can_still_settle_and_an_investor_is_paid() {
+    let t = T::new();
+    let id = t.open_plan();
+    t.parcela.list_receivable(&id, &(250 * UNIT));
+    t.parcela.buy_receivable(&id, &t.investor);
+    let keep = t.bal(&t.buyer);
+    t.drain_buyer_to(0);
+    t.at(START + 30 * DAY + 36 * DAY); // two overdue periods
+    t.parcela.collect(&id);
+    assert_eq!(t.parcela.plan(&id).status, PlanStatus::Defaulted);
+    t.mint(&t.buyer, keep);
+    let p = t.parcela.pay_off(&id);
+    assert_eq!(p.amount, 310 * UNIT);
+    assert_eq!(t.parcela.plan(&id).status, PlanStatus::Completed);
+    // investor: paid 250, receives 310 minus 1% fee
+    assert_eq!(t.bal(&t.investor), (1_000 - 250) * UNIT + 3069 * UNIT / 10);
+}
+
+#[test]
+fn only_the_buyer_can_pay_off() {
+    let t = T::new();
+    let id = t.open_plan();
+    t.env.mock_auths(&[MockAuth {
+        address: &t.merchant,
+        invoke: &MockAuthInvoke {
+            contract: &t.parcela.address,
+            fn_name: "pay_off",
+            args: (id,).into_val(&t.env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(t.parcela.try_pay_off(&id).is_err());
 }

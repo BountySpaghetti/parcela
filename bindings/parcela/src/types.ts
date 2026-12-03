@@ -69,7 +69,8 @@ export const Error = {
   5 : { message: "NotDue" },
   6 : { message: "InvalidAmount" },
   7 : { message: "NotListed" },
-  8 : { message: "InvalidConfig" }
+  8 : { message: "InvalidConfig" },
+  9 : { message: "NothingHeld" }
 }
 
 export interface Error {
@@ -86,7 +87,11 @@ export interface Error {
   { tag: "FeeTo"; values: void } |
   { tag: "MaxMissed"; values: void } |
   { tag: "NextId"; values: void } |
-  { tag: "Plan"; values: readonly [bigint] };
+  { tag: "Plan"; values: readonly [bigint] } |
+  /**
+   * Payments that couldn't be delivered to this address, waiting for `claim`.
+   */
+  { tag: "Held"; values: readonly [string] };
 
 /**
  * Result of a `collect` or `pay` call.
@@ -111,6 +116,30 @@ export interface Payment {
   { tag: "Completed"; values: void } |
   { tag: "Defaulted"; values: void } |
   { tag: "Cancelled"; values: void };
+
+/**
+ * Event: HeldClaimed
+ */
+export interface HeldClaimedEvent {
+  name: "HeldClaimed";
+  data: {
+    to: string;
+    amount?: bigint;
+  };
+}
+
+/**
+ * A payment was taken from the buyer but `to` couldn't receive it (no
+ * trustline, or frozen), so the contract holds it until `to` claims it.
+ */
+export interface PaymentHeldEvent {
+  name: "PaymentHeld";
+  data: {
+    id: bigint;
+    to?: string;
+    amount?: bigint;
+  };
+}
 
 /**
  * Event: PlanCreated
@@ -223,5 +252,5 @@ export interface ReceivableListedEvent {
     price?: bigint;
   };
 }
-    export type ContractEvent = PlanCreatedEvent | PlanAcceptedEvent | PaymentFailedEvent | PlanCompletedEvent | PlanDefaultedEvent | ReceivableSoldEvent | InstallmentLateEvent | PaymentReceivedEvent | ReceivableListedEvent;
+    export type ContractEvent = HeldClaimedEvent | PaymentHeldEvent | PlanCreatedEvent | PlanAcceptedEvent | PaymentFailedEvent | PlanCompletedEvent | PlanDefaultedEvent | ReceivableSoldEvent | InstallmentLateEvent | PaymentReceivedEvent | ReceivableListedEvent;
     

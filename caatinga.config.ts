@@ -48,7 +48,7 @@ export default defineConfig({
 
   smoke: {
     reads: [
-      { contract: "parcela", method: "version", expect: "1" },
+      { contract: "parcela", method: "version", expect: "2" },
       { contract: "parcela", method: "plan_count", expect: { matcher: "reachable" } },
     ],
   },

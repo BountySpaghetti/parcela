@@ -26,3 +26,5 @@ jobs:
       - run: npm ci
       # Offline check of the committed config, artifacts and bindings.
       - run: npx ctg status --network testnet --strict
+      # The keeper bot type-checks against the committed bindings.
+      - run: npm run typecheck

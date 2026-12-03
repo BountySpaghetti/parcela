@@ -25,6 +25,10 @@ not legal advice.
   fee (5 BRLT on a 100 BRLT installment) is only there to make the numbers
   easy to follow. A real deployment would set `late_fee` within the legal
   limit for each plan, and show the buyer the full terms before they sign.
+  Consumers also have the right to pay off early; `pay_off` settles a plan
+  in one payment. Plans here carry no interest, so there is no interest
+  to discount. A plan with interest built into the installments would
+  need `pay_off` to reduce it proportionally.
 - **Receivables sales.** Selling a plan to an investor is an assignment of
   receivables. Depending on the jurisdiction and instrument, it may have to
   be registered (in Brazil, for example, as an electronic duplicata) and
@@ -39,12 +43,12 @@ not legal advice.
 
 | Risk | What could happen | What we do about it |
 |---|---|---|
-| The buyer's allowance | The buyer authorizes the contract to pull up to `(installment + late fee) × count` | The amount is capped and expires (about the plan's length plus a day). The buyer can revoke it on the asset contract at any time; a collection then records a failed payment instead of taking anything. |
+| The buyer's allowance | The buyer authorizes the contract to pull up to `(installment + late fee) × count` | The amount is capped and expires (about the plan's length plus a day). The buyer can revoke it on the asset contract at any time; a collection then records a failed payment instead of taking anything. After `pay_off` the unused part stays approved until it expires; a wallet should offer to revoke it. |
 | Contract upgrade | The admin can replace the code, and new code could pull buyers' remaining allowances | One admin key on testnet. Production needs a timelock and a multisig on `upgrade`, so users can revoke allowances before a change takes effect, or no upgrade at all. |
-| Missing trustline | If a beneficiary or the fee account has no BRLT trustline, the transfer fails and the whole `collect` reverts, so the failure can't be recorded | Check trustlines before a plan is accepted or a receivable is sold (our setup script creates them). A future version could hold undeliverable payments in the contract. |
-| Asset controls | If the issuer can freeze or claw back BRLT, payments to or from a frozen account fail | Use an asset whose controls are documented; treat a frozen account like a missing trustline. |
-| Keeper not running | Nobody calls `collect`, so nothing is pulled and nothing is recorded | Due dates and lateness are computed from ledger time, so a late call still charges the right late fees and counts the right missed periods. The platform runs the keeper; anyone else can too. |
-| Partial transaction states | A payment half-applied on-chain | Soroban transactions are atomic: if any transfer fails, the plan update is rolled back with it. The partial states that do exist (part of an installment paid, failed attempts, missed periods) are explicit fields on the plan. |
-| Default | The buyer stops paying | The plan is marked `Defaulted` after two missed periods, and the default is an event. Collection after that happens off-chain. There is no collateral in this version. |
+| Recipient can't receive | A beneficiary or the fee account has no BRLT trustline, or the issuer froze it, so a transfer to it fails | The buyer's payment is still taken and booked, and the part that couldn't be delivered is held in the contract under the recipient's name (`PaymentHeld` event, `held` view). The recipient calls `claim` once they can receive BRLT. This is the only case where the contract holds funds. |
+| Asset controls | The issuer can freeze or claw back BRLT | A frozen buyer is treated like an empty balance: a failed attempt, not a revert. A frozen recipient's money is held for them (above). Clawback is up to the issuer and outside the contract. |
+| Keeper not running | Nobody calls `collect`, so nothing is pulled and nothing is recorded | Due dates and lateness are computed from ledger time, so a late call still charges the right late fees and counts the right missed periods. The platform runs the keeper bot (`scripts/keeper.ts`); anyone else can run one too. |
+| Partial transaction states | A payment half-applied on-chain | Soroban transactions are atomic, so a call either applies fully or not at all. The calls are written so that the buyer or recipient being unable to pay or receive doesn't make them fail: a missing balance becomes a failed attempt, part of a balance a partial payment, and an undeliverable transfer a held amount. Each of those is an explicit field (`outstanding`, `failed_attempts`, `missed`, `held`) and an event, so the platform can see exactly where every plan stands. |
+| Default | The buyer stops paying | The plan is marked `Defaulted` after two missed periods, and the default is an event. The buyer can still settle everything with `pay_off`, which completes the plan and pays the current beneficiary. Anything beyond that is collected off-chain. There is no collateral in this version. |
 | Investor risk | An investor buys a plan that later defaults | The investor sees the plan's full history (`missed`, `failed_attempts`, `total_paid`) on-chain before buying. Pricing that risk is up to them. |
 | Fees and rent | Storage rent, paid by whoever triggers an extension | The platform prepays the contract's rent after deploying ([transaction-costs.md](transaction-costs.md)). |

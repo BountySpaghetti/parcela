@@ -9,13 +9,13 @@
 ⚠ The frontend needs contractId in caatinga.artifacts.json; build alone is not enough.
 
 == 3/7 upload WASM, then ctg estimate deploy
-wasm hash: 43366d0a82a0777253f115990f96b029d1538a1491571d1bbbd7e52ce42f76ea
+wasm hash: eb113b9b4f49ff66a369c4b16b055b6370430e4537877bc3efacea33121c5063
 ℹ Network: testnet (flag)
 ℹ Deploy estimate: parcela
 ℹ WASM: target/wasm32v1-none/release/parcela.wasm
 ℹ Inclusion fee: 100 stroops
-ℹ Resource fee: 115682 stroops
-ℹ Total (estimate): 115782 stroops
+ℹ Resource fee: 116134 stroops
+ℹ Total (estimate): 116234 stroops
 ⚠ Advisory estimate only — actual fees may differ under network congestion or contract complexity.
 
 == 4/7 ctg deploy
@@ -23,7 +23,7 @@ wasm hash: 43366d0a82a0777253f115990f96b029d1538a1491571d1bbbd7e52ce42f76ea
 ✔ Deploy complete
 
 ℹ [deployed] parcela
-ℹ   Contract ID: CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV
+ℹ   Contract ID: CCDOAKGVCQDSHJ7E6MHYNY32DFGVDMLC3ETC6JMXJ56UYUUFWAAWTQJG
 ℹ Artifacts updated: caatinga.artifacts.json
 
 ✔ Wire complete
@@ -38,14 +38,16 @@ Warning: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1; bindi
 
 ℹ Next:
 ℹ   npm run dev
-   fee: 97023 stroops
+   fee: 97418 stroops
+(node:22683) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
 
 == 5/7 ctg deploy again: nothing to do
 ℹ Network: testnet (flag)
 ✔ Deploy complete
 
 ℹ [skipped] parcela — already deployed on testnet
-ℹ   Contract ID: CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV
+ℹ   Contract ID: CCDOAKGVCQDSHJ7E6MHYNY32DFGVDMLC3ETC6JMXJ56UYUUFWAAWTQJG
 ℹ Artifacts updated: caatinga.artifacts.json
 
 ✔ Wire complete
@@ -54,10 +56,10 @@ Warning: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1; bindi
 ℹ   parcela.fee_to
 
 == 6/7 prepay rent: extend the contract instance and code by 90 days
-   instance live until ledger 7601180
-   fee: 1086624 stroops
-   code live until ledger 7601181
-   fee: 274106501 stroops
+   instance live until ledger 7601628
+   fee: 1091147 stroops
+   code live until ledger 7601629
+   fee: 43047 stroops
 
 == 7/7 ctg status --strict, ctg smoke, ctg doctor
 ✔ Project: parcela
@@ -65,7 +67,7 @@ Warning: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1; bindi
 ℹ Network: testnet (flag)
 ℹ CONTRACT  CONTRACT ID  WASM HASH  DEPLOYED  BINDINGS  DEPS
 ℹ ────────  ───────────  ─────────  ────────  ────────  ────
-ℹ parcela   CBPVH…ICCV   43366d0a   ✓         fresh     —
+ℹ parcela   CCDOA…TQJG   eb113b9b   ✓         fresh     —
 ℹ Network: testnet (flag)
 ✔ parcela.version
 ✔ parcela.plan_count
@@ -89,7 +91,7 @@ Warning: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1; bindi
 ℹ Network: testnet (flag)
 
 ℹ Deploy coverage (testnet):
-ℹ ✓ parcela — CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV
+ℹ ✓ parcela — CCDOAKGVCQDSHJ7E6MHYNY32DFGVDMLC3ETC6JMXJ56UYUUFWAAWTQJG
 
 ℹ Bindings (testnet):
 ℹ ✓ parcela — bindings fresh

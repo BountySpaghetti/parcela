@@ -6,7 +6,7 @@
 //! the installments from the buyer's balance of the asset (through its
 //! Stellar Asset Contract). Anyone can then call `collect` once an
 //! installment is due; the money goes straight from the buyer to the plan's
-//! beneficiary, minus a platform fee. The contract never holds funds.
+//! beneficiary, minus a platform fee.
 //!
 //! A pull that can't be completed is recorded, not reverted: if the buyer
 //! has nothing available the attempt is logged, if they have part of it the
@@ -14,16 +14,23 @@
 //! and the installment counts as missed. After `max_missed` missed
 //! installments the plan is marked defaulted.
 //!
+//! The receiving side can fail too: a beneficiary without a trustline for
+//! the asset, or one the issuer has frozen. Then the payment is still taken
+//! from the buyer and booked, but held in this contract under the
+//! recipient's name until they `claim` it. That is the only time the
+//! contract holds funds.
+//!
 //! The merchant can sell the rest of a plan to an investor (receivables
 //! financing): the investor pays the asking price and becomes the
 //! beneficiary of every later payment.
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, token::TokenClient,
+    contract, contracterror, contractevent, contractimpl, contracttype,
+    token::{StellarAssetClient, TokenClient},
     Address, BytesN, Env,
 };
 
-pub const CONTRACT_VERSION: u32 = 1;
+pub const CONTRACT_VERSION: u32 = 2;
 pub const BPS: i128 = 10_000;
 /// Rough ledgers per second on Stellar (5 s ledgers); used to size the
 /// allowance expiry from the plan's duration.
@@ -99,6 +106,8 @@ pub enum DataKey {
     MaxMissed,
     NextId,
     Plan(u64),
+    /// Payments that couldn't be delivered to this address, waiting for `claim`.
+    Held(Address),
 }
 
 #[contracterror]
@@ -113,6 +122,7 @@ pub enum Error {
     InvalidAmount = 6,
     NotListed = 7,
     InvalidConfig = 8,
+    NothingHeld = 9,
 }
 
 #[contractevent]
@@ -150,6 +160,23 @@ pub struct PaymentFailed {
     pub owed: i128,
     pub balance: i128,
     pub allowance: i128,
+}
+
+/// A payment was taken from the buyer but `to` couldn't receive it (no
+/// trustline, or frozen), so the contract holds it until `to` claims it.
+#[contractevent]
+pub struct PaymentHeld {
+    #[topic]
+    pub id: u64,
+    pub to: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+pub struct HeldClaimed {
+    #[topic]
+    pub to: Address,
+    pub amount: i128,
 }
 
 #[contractevent]
@@ -221,7 +248,71 @@ fn asset(env: &Env) -> TokenClient<'_> {
 }
 
 fn fee_bps(env: &Env) -> i128 {
-    env.storage().instance().get::<_, u32>(&DataKey::FeeBps).unwrap() as i128
+    env.storage()
+        .instance()
+        .get::<_, u32>(&DataKey::FeeBps)
+        .unwrap() as i128
+}
+
+fn add_held(env: &Env, to: &Address, amount: i128) {
+    let key = DataKey::Held(to.clone());
+    let held: i128 = env.storage().persistent().get(&key).unwrap_or(0);
+    env.storage().persistent().set(&key, &(held + amount));
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PLAN_TTL - DAY_IN_LEDGERS, PLAN_TTL);
+}
+
+/// Moves `amount` from the buyer to `to`. If `to` can't receive it (no
+/// trustline, frozen by the issuer), the money goes to this contract
+/// instead and is held for `to`. With `pull` the contract spends the
+/// buyer's allowance; otherwise the buyer has authorized the call.
+fn deliver(
+    env: &Env,
+    id: u64,
+    token: &TokenClient,
+    from: &Address,
+    to: &Address,
+    amount: i128,
+    pull: bool,
+) {
+    if amount <= 0 {
+        return;
+    }
+    let me = env.current_contract_address();
+    let sent = if pull {
+        token.try_transfer_from(&me, from, to, &amount).is_ok()
+    } else {
+        token.try_transfer(from, to, &amount).is_ok()
+    };
+    if !sent {
+        if pull {
+            token.transfer_from(&me, from, &me, &amount);
+        } else {
+            token.transfer(from, &me, &amount);
+        }
+        add_held(env, to, amount);
+        PaymentHeld {
+            id,
+            to: to.clone(),
+            amount,
+        }
+        .publish(env);
+    }
+}
+
+/// What the buyer can actually spend: zero if their balance can't be read
+/// (no trustline) or the issuer has frozen them. Then a collection records
+/// a failed attempt instead of reverting.
+fn spendable(env: &Env, token: &TokenClient, who: &Address) -> i128 {
+    let sac = StellarAssetClient::new(env, &token.address);
+    if !matches!(sac.try_authorized(who), Ok(Ok(true))) {
+        return 0;
+    }
+    match token.try_balance(who) {
+        Ok(Ok(b)) => b,
+        _ => 0,
+    }
 }
 
 /// Counts every period the current installment has been overdue (past its
@@ -240,7 +331,12 @@ fn apply_lateness(env: &Env, id: u64, plan: &mut Plan) {
         plan.late_periods = overdue;
         plan.outstanding += plan.late_fee * new as i128;
         plan.missed += new;
-        InstallmentLate { id, late_fee: plan.late_fee * new as i128, missed: plan.missed }.publish(env);
+        InstallmentLate {
+            id,
+            late_fee: plan.late_fee * new as i128,
+            missed: plan.missed,
+        }
+        .publish(env);
     }
 }
 
@@ -255,7 +351,12 @@ fn check_default(env: &Env, id: u64, plan: &mut Plan) {
     {
         plan.status = PlanStatus::Defaulted;
         plan.listed_price = None;
-        PlanDefaulted { id, paid: plan.paid, total_paid: plan.total_paid }.publish(env);
+        PlanDefaulted {
+            id,
+            paid: plan.paid,
+            total_paid: plan.total_paid,
+        }
+        .publish(env);
     }
 }
 
@@ -269,13 +370,41 @@ fn book(env: &Env, id: u64, plan: &mut Plan, amount: i128) {
         if plan.paid == plan.count {
             plan.status = PlanStatus::Completed;
             plan.listed_price = None;
-            PlanCompleted { id, total_paid: plan.total_paid }.publish(env);
+            PlanCompleted {
+                id,
+                total_paid: plan.total_paid,
+            }
+            .publish(env);
         } else {
             plan.due_at += plan.period;
             plan.outstanding = plan.installment;
             plan.late_periods = 0;
         }
     }
+}
+
+/// Sends a payment the buyer made directly (`pay`, `pay_off`).
+fn send_direct(env: &Env, id: u64, plan: &Plan, amount: i128, fee: i128) {
+    let token = asset(env);
+    let fee_to: Address = env.storage().instance().get(&DataKey::FeeTo).unwrap();
+    deliver(env, id, &token, &plan.buyer, &fee_to, fee, false);
+    deliver(
+        env,
+        id,
+        &token,
+        &plan.buyer,
+        &plan.beneficiary,
+        amount - fee,
+        false,
+    );
+    PaymentReceived {
+        id,
+        to: plan.beneficiary.clone(),
+        amount,
+        fee,
+        outstanding: plan.outstanding,
+    }
+    .publish(env);
 }
 
 #[contractimpl]
@@ -318,8 +447,13 @@ impl Parcela {
     ) -> Result<u64, Error> {
         merchant.require_auth();
         bump_instance(&env);
-        if installment <= 0 || count == 0 || count > 60 || period == 0 || grace >= period
-            || late_fee < 0 || merchant == buyer
+        if installment <= 0
+            || count == 0
+            || count > 60
+            || period == 0
+            || grace >= period
+            || late_fee < 0
+            || merchant == buyer
         {
             return Err(Error::InvalidTerms);
         }
@@ -345,7 +479,14 @@ impl Parcela {
             listed_price: None,
         };
         store(&env, id, &plan);
-        PlanCreated { id, merchant, buyer, installment, count }.publish(&env);
+        PlanCreated {
+            id,
+            merchant,
+            buyer,
+            installment,
+            count,
+        }
+        .publish(&env);
         Ok(id)
     }
 
@@ -368,11 +509,17 @@ impl Parcela {
         let needed = (plan.installment + plan.late_fee) * plan.count as i128;
         let allowance = token.allowance(&plan.buyer, &me) + needed;
         let now = env.ledger().timestamp();
-        let duration = plan.due_at.saturating_sub(now) + plan.period * plan.count as u64 + plan.grace;
+        let duration =
+            plan.due_at.saturating_sub(now) + plan.period * plan.count as u64 + plan.grace;
         let ledgers = (duration / SECONDS_PER_LEDGER) as u32 + DAY_IN_LEDGERS;
         let until = env.ledger().sequence() + ledgers.min(env.storage().max_ttl() - 1);
         token.approve(&plan.buyer, &me, &allowance, &until);
-        PlanAccepted { id, allowance, allowance_until_ledger: until }.publish(&env);
+        PlanAccepted {
+            id,
+            allowance,
+            allowance_until_ledger: until,
+        }
+        .publish(&env);
         Ok(plan)
     }
 
@@ -405,14 +552,20 @@ impl Parcela {
 
         let token = asset(&env);
         let me = env.current_contract_address();
-        let balance = token.balance(&plan.buyer);
+        let balance = spendable(&env, &token, &plan.buyer);
         let allowance = token.allowance(&plan.buyer, &me);
         let amount = plan.outstanding.min(balance).min(allowance).max(0);
 
         let mut fee = 0;
         if amount == 0 {
             plan.failed_attempts += 1;
-            PaymentFailed { id, owed: plan.outstanding, balance, allowance }.publish(&env);
+            PaymentFailed {
+                id,
+                owed: plan.outstanding,
+                balance,
+                allowance,
+            }
+            .publish(&env);
         } else {
             fee = amount * fee_bps(&env) / BPS;
             book(&env, id, &mut plan, amount);
@@ -424,10 +577,16 @@ impl Parcela {
         // spender, so `transfer_from` needs no further signature.
         if amount > 0 {
             let fee_to: Address = env.storage().instance().get(&DataKey::FeeTo).unwrap();
-            if fee > 0 {
-                token.transfer_from(&me, &plan.buyer, &fee_to, &fee);
-            }
-            token.transfer_from(&me, &plan.buyer, &plan.beneficiary, &(amount - fee));
+            deliver(&env, id, &token, &plan.buyer, &fee_to, fee, true);
+            deliver(
+                &env,
+                id,
+                &token,
+                &plan.buyer,
+                &plan.beneficiary,
+                amount - fee,
+                true,
+            );
             PaymentReceived {
                 id,
                 to: plan.beneficiary.clone(),
@@ -437,7 +596,13 @@ impl Parcela {
             }
             .publish(&env);
         }
-        Ok(Payment { amount, fee, outstanding: plan.outstanding, paid: plan.paid, status: plan.status })
+        Ok(Payment {
+            amount,
+            fee,
+            outstanding: plan.outstanding,
+            paid: plan.paid,
+            status: plan.status,
+        })
     }
 
     /// The buyer pays (part of) the current installment directly, at any
@@ -459,21 +624,68 @@ impl Parcela {
         check_default(&env, id, &mut plan);
         store(&env, id, &plan);
 
-        let token = asset(&env);
-        let fee_to: Address = env.storage().instance().get(&DataKey::FeeTo).unwrap();
-        if fee > 0 {
-            token.transfer(&plan.buyer, &fee_to, &fee);
-        }
-        token.transfer(&plan.buyer, &plan.beneficiary, &(amount - fee));
-        PaymentReceived {
-            id,
-            to: plan.beneficiary.clone(),
+        send_direct(&env, id, &plan, amount, fee);
+        Ok(Payment {
             amount,
             fee,
             outstanding: plan.outstanding,
+            paid: plan.paid,
+            status: plan.status,
+        })
+    }
+
+    /// The buyer settles everything still owed in one payment: the rest of
+    /// the current installment, any late fees on it, and every installment
+    /// not yet due. The plan completes. It also works on a defaulted plan,
+    /// for a buyer who comes back to settle.
+    pub fn pay_off(env: Env, id: u64) -> Result<Payment, Error> {
+        bump_instance(&env);
+        let mut plan = load(&env, id)?;
+        plan.buyer.require_auth();
+        if plan.status != PlanStatus::Active && plan.status != PlanStatus::Defaulted {
+            return Err(Error::NotActive);
+        }
+        if plan.status == PlanStatus::Active {
+            apply_lateness(&env, id, &mut plan);
+        }
+        let later = plan.installment * (plan.count - plan.paid - 1) as i128;
+        let amount = plan.outstanding + later;
+        let fee = amount * fee_bps(&env) / BPS;
+        plan.outstanding = 0;
+        plan.total_paid += amount;
+        plan.paid = plan.count;
+        plan.status = PlanStatus::Completed;
+        plan.listed_price = None;
+        store(&env, id, &plan);
+        send_direct(&env, id, &plan, amount, fee);
+        PlanCompleted {
+            id,
+            total_paid: plan.total_paid,
         }
         .publish(&env);
-        Ok(Payment { amount, fee, outstanding: plan.outstanding, paid: plan.paid, status: plan.status })
+        Ok(Payment {
+            amount,
+            fee,
+            outstanding: 0,
+            paid: plan.paid,
+            status: plan.status,
+        })
+    }
+
+    /// Pays out what this contract holds for `to` (payments it couldn't
+    /// receive earlier). `to` must be able to receive the asset by now.
+    pub fn claim(env: Env, to: Address) -> Result<i128, Error> {
+        to.require_auth();
+        bump_instance(&env);
+        let key = DataKey::Held(to.clone());
+        let amount: i128 = env.storage().persistent().get(&key).unwrap_or(0);
+        if amount <= 0 {
+            return Err(Error::NothingHeld);
+        }
+        env.storage().persistent().remove(&key);
+        asset(&env).transfer(&env.current_contract_address(), &to, &amount);
+        HeldClaimed { to, amount }.publish(&env);
+        Ok(amount)
     }
 
     // ---- receivables ----
@@ -517,11 +729,25 @@ impl Parcela {
         plan.listed_price = None;
         store(&env, id, &plan);
         asset(&env).transfer(&investor, &seller, &price);
-        ReceivableSold { id, seller, investor, price }.publish(&env);
+        ReceivableSold {
+            id,
+            seller,
+            investor,
+            price,
+        }
+        .publish(&env);
         Ok(())
     }
 
     // ---- views ----
+
+    /// What the contract holds for `who`, from payments they couldn't receive.
+    pub fn held(env: Env, who: Address) -> i128 {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Held(who))
+            .unwrap_or(0)
+    }
 
     pub fn plan(env: Env, id: u64) -> Result<Plan, Error> {
         load(&env, id)

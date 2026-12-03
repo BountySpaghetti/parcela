@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Creates the testnet accounts and the BRLT asset that Parcela uses.
 #
-#   1. six accounts (issuer, platform, merchant, two buyers, investor), funded by
-#      friendbot. Existing identities with these names are reused.
-#   2. a BRLT trustline for every account that will hold BRLT
+#   1. seven accounts (issuer, platform, two merchants, two buyers,
+#      investor), funded by friendbot. Existing identities are reused.
+#   2. a BRLT trustline for every account that will hold BRLT, except the
+#      second merchant: the demo uses it to show a payment to someone who
+#      can't receive BRLT yet
 #   3. the Stellar Asset Contract for BRLT:<issuer>, so Soroban can move it
 #   4. test balances, minted by the issuer through the asset contract
 #   5. asset.testnet.json, which caatinga.config.ts reads the asset ID from
@@ -16,12 +18,13 @@ NETWORK=testnet
 CODE=BRLT
 ISSUER=parcela-issuer
 HOLDERS=(parcela-platform parcela-merchant parcela-buyer parcela-investor parcela-buyer2)
+NO_TRUSTLINE=(parcela-merchant2)
 UNIT=10000000
 
 step() { printf '\n== %s\n' "$*"; }
 
 step "1/5 accounts"
-for name in "$ISSUER" "${HOLDERS[@]}"; do
+for name in "$ISSUER" "${HOLDERS[@]}" "${NO_TRUSTLINE[@]}"; do
   if ! stellar keys address "$name" >/dev/null 2>&1; then
     stellar keys generate "$name" >/dev/null
   fi

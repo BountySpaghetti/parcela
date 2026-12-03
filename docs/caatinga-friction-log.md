@@ -15,6 +15,12 @@ item: what we did, what happened, and what we'd change. The runs are in
   the demo script never handles raw keys or addresses.
 - `ctg status`, `ctg smoke` and `ctg doctor` together make a quick
   post-deploy check.
+- The TypeScript bindings `ctg deploy` writes were enough to build the
+  keeper bot ([`scripts/keeper.ts`](../scripts/keeper.ts)) with no
+  hand-written contract code: the contract ID, method types, the `Plan`
+  struct and the error names all came from the deployment. Unlike
+  `ctg invoke`, the generated client gives back the transaction hash and
+  fee (item 3).
 
 ## 1. `ctg estimate` can't estimate a contract call
 
@@ -45,10 +51,10 @@ Re-running that simulation by hand shows the real error:
 `HostError: Error(Storage, MissingValue)`. The estimate simulates creating
 the contract from a WASM hash that isn't on-chain yet. After
 `stellar contract upload`, the same command works
-(`Total (estimate): 115782 stroops`).
+(`Total (estimate): 116136 stroops`).
 
 Even then, the estimate covers only creating the contract, about 0.01 XLM.
-Uploading the code cost 3.2 XLM and keeping it alive for 90 days 27.4 XLM.
+Uploading the code cost 3.6 XLM and keeping it alive for 90 days 42.8 XLM.
 A deploy estimate that leaves out over 99% of the cost is easy to
 misread.
 
@@ -82,7 +88,7 @@ network), placeholders like `${assets.BRLT.contractId}`, and maybe a
 
 ## 5. Nothing helps with rent, and the first user paid 10.66 XLM for it
 
-After our first `ctg deploy`, the contract's instance and code had a short
+After our first `ctg deploy` (of an earlier version), the contract's instance and code had a short
 TTL. The first call that wrote to the contract, a merchant creating a
 plan, was charged 10.66 XLM. Decoding that transaction's metadata showed
 106,576,386 stroops of rent: the contract extended its own instance and
@@ -97,7 +103,23 @@ Suggestion: a `ttl` or `rent` option in the contract config (e.g.
 `extendAfterDeploy: { ledgers: ... }`), a `ctg extend` command, and a TTL
 column in `ctg status` or `ctg doctor`.
 
-## 6. Known issues we hit again
+## 6. `ctg doctor` warns about the SDK version the bindings ask for
+
+The generated `bindings/parcela/package.json` requires
+`@stellar/stellar-sdk ^17.5.0`. With 17.5.0 installed, `ctg doctor` says:
+
+```text
+! STELLAR_SDK_UNTESTED_VERSION: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1; binding output may differ.
+```
+
+So the version the bindings need is one the doctor hasn't tested. We
+kept 17.5.0, since the bindings won't accept 16, and the keeper ran fine
+with it.
+
+Suggestion: test against the SDK version the binding generator pins, or
+generate bindings with a range that includes the tested version.
+
+## 7. Known issues we hit again
 
 These are also in our other Caatinga entries' friction logs.
 

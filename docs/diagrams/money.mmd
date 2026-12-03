@@ -1,11 +1,12 @@
 flowchart LR
     buyer(["Buyer"])
-    keeper(["Anyone<br/>(keeper)"])
+    keeper(["Keeper bot<br/>(anyone)"])
     investor(["Investor"])
     merchant(["Merchant"])
     platform(["Platform<br/>1% fee"])
-    parcela["parcela contract<br/>(never holds funds)"]
+    parcela["parcela contract"]
     sac[("BRLT<br/>Stellar Asset Contract")]
+    held[("held in the contract<br/>until claim")]
 
     keeper -->|"collect(plan)"| parcela
     buyer -->|"accept_plan: approve allowance"| sac
@@ -13,4 +14,6 @@ flowchart LR
     sac -->|"installment, minus fee"| merchant
     sac -->|"after a receivable sale"| investor
     sac -->|"fee"| platform
+    sac -.->|"recipient can't receive<br/>(no trustline, frozen)"| held
+    held -.->|"claim"| merchant
     investor -->|"buy_receivable: price"| merchant

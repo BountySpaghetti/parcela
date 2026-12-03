@@ -4,9 +4,9 @@
     "testnet": {
       "contracts": {
         "parcela": {
-          "contractId": "CBPVHJKAJU7DHFZTU6BGFZ647ME6CE62B7WEPZB4NDYLGWRPRPBBICCV",
-          "wasmHash": "43366d0a82a0777253f115990f96b029d1538a1491571d1bbbd7e52ce42f76ea",
-          "deployedAt": "2026-12-02T23:18:57.681Z",
+          "contractId": "CCDOAKGVCQDSHJ7E6MHYNY32DFGVDMLC3ETC6JMXJ56UYUUFWAAWTQJG",
+          "wasmHash": "eb113b9b4f49ff66a369c4b16b055b6370430e4537877bc3efacea33121c5063",
+          "deployedAt": "2026-12-02T23:56:17.867Z",
           "sourcePath": "./contracts/parcela",
           "wasmPath": "./target/wasm32v1-none/release/parcela.wasm",
           "dependencies": [],
@@ -18,11 +18,12 @@
             "max_missed": 2
           },
           "metadata": {
+            "gitCommit": "567480e8e95c6b427aebe8bc52d4b31ba43cfa73",
             "rustcVersion": "rustc 1.97.0 (2d8144b78 2026-07-07)",
             "caatingaVersion": "3.14.0",
             "network": "testnet",
-            "timestamp": "2026-12-02T23:18:57.680Z",
-            "checksum": "43366d0a82a0777253f115990f96b029d1538a1491571d1bbbd7e52ce42f76ea"
+            "timestamp": "2026-12-02T23:56:17.866Z",
+            "checksum": "eb113b9b4f49ff66a369c4b16b055b6370430e4537877bc3efacea33121c5063"
           }
         }
       },

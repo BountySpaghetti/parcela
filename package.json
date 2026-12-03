@@ -9,11 +9,16 @@
     "deploy": "ctg deploy --network testnet --source ${CAATINGA_SOURCE:-parcela-platform}",
     "status": "ctg status --network testnet --strict",
     "demo": "./scripts/demo.sh",
-    "costs": "./scripts/costs.sh"
+    "keeper": "tsx scripts/keeper.ts",
+    "typecheck": "tsc -p tsconfig.scripts.json"
   },
   "devDependencies": {
     "@caatinga/cli": "3.14.0",
-    "@caatinga/core": "3.14.0"
+    "@caatinga/core": "3.14.0",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "@types/node": "^22.19.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
   },
   "dependencies": {
     "buffer": "^6.0.3"

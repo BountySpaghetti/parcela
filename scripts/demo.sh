@@ -7,10 +7,17 @@
 #   investor, a partial payment, a failed one past the grace period (late
 #   fee), the buyer catching up directly, and the last installment.
 #
-#   Plan B: a buyer with no BRLT. Failed collections until the plan defaults.
+#   Plan B: a buyer with no BRLT. The keeper bot finds nothing to collect
+#   until the plan defaults; then the buyer comes back and pays it all off.
 #
-# Every contract call goes through `ctg invoke`. The fee each transaction
-# paid is read back from Horizon into docs/evidence/fees.csv.
+#   Plan C: a merchant whose account can't receive BRLT yet (no trustline).
+#   The installment is still collected and held for them, and they claim it
+#   once they add the trustline.
+#
+# Contract calls go through `ctg invoke`, except plan B's collections, which
+# the keeper bot (scripts/keeper.ts, on Caatinga's generated TypeScript
+# bindings) makes. The fee each transaction paid goes into
+# docs/evidence/fees.csv.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,7 +32,9 @@ MERCHANT=parcela-merchant
 BUYER=parcela-buyer
 BUYER2=parcela-buyer2
 INVESTOR=parcela-investor
+MERCHANT2=parcela-merchant2
 KEEPER=parcela-platform
+BRLT_ASSET="$(node -e "const a=require('./asset.testnet.json'); console.log(a.code+':'+a.issuer)")"
 
 mkdir -p docs/evidence
 echo "step,operation,signer,fee_stroops,tx_hash" > "$FEES"
@@ -89,9 +98,27 @@ wait_until() {
   fi
 }
 
+# One pass of the keeper bot. Its fee lines go into the fees file.
+keeper_pass() {
+  local label="$1" out
+  out="$(npx tsx scripts/keeper.ts 2>&1 | grep -v -e UNDICI-EHPA -e trace-warnings)"
+  echo "$out" | grep -v ': tx ' | sed 's/^/   keeper: /'
+  echo "$out" | sed -nE 's/^plan ([0-9]+): tx ([0-9a-f]+) fee ([0-9]+) stroops$/\1 \2 \3/p' |
+    while read -r id hash fee; do
+      echo "$label,parcela.collect (keeper bot; plan $id),$KEEPER,$fee,$hash" >> "$FEES"
+      echo "   fee: $fee stroops ($hash)"
+    done
+  LAST_TX[$KEEPER]="$(latest_tx "$KEEPER" | cut -d' ' -f1)"
+}
+
+has_trustline() {
+  curl -s "$HORIZON/accounts/$(addr "$1")" |
+    python3 -c 'import json,sys; b=json.load(sys.stdin)["balances"]; print(any(x.get("asset_code")=="BRLT" for x in b))'
+}
+
 plan_field() { view parcela.plan --id "\\$1" | python3 -c "import json,sys; d=json.loads(sys.stdin.read().split('ℹ ',1)[-1]); print(d$2)"; }
 
-for who in "$KEEPER" "$MERCHANT" "$BUYER" "$BUYER2" "$INVESTOR" "$ISSUER"; do
+for who in "$KEEPER" "$MERCHANT" "$MERCHANT2" "$BUYER" "$BUYER2" "$INVESTOR" "$ISSUER"; do
   LAST_TX[$who]="$(latest_tx "$who" | cut -d' ' -f1)"
 done
 
@@ -174,18 +201,62 @@ echo "   plan id: $PLAN_B"
 record_fee B1 parcela.create_plan "$MERCHANT"
 call B2 parcela.accept_plan "$BUYER2" --id "\\$PLAN_B"
 
-step "B3. due: nothing to collect, recorded as a failed attempt"
+step "B3. due: the keeper bot finds nothing to collect and records a failed attempt"
 wait_until "$DUE_B"
-call B3 parcela.collect "$KEEPER" --id "\\$PLAN_B"
+keeper_pass B3
 
 step "B4. past grace: first missed period"
 wait_until $((DUE_B + GRACE_B + 2))
-call B4 parcela.collect "$KEEPER" --id "\\$PLAN_B"
+keeper_pass B4
 
 step "B5. a full period later: second missed period, the plan defaults"
 wait_until $((DUE_B + GRACE_B + PERIOD_B + 2))
-call B5 parcela.collect "$KEEPER" --id "\\$PLAN_B"
+keeper_pass B5
 echo "   status: $(plan_field "$PLAN_B" "['status']") | missed: $(plan_field "$PLAN_B" "['missed']") | failed attempts: $(plan_field "$PLAN_B" "['failed_attempts']")"
+
+step "B6. the buyer comes back and pays off the whole plan: 54 owed (50 + two late fees) + 50 not yet paid"
+stellar contract invoke --id "$ASSET_ID" --source "$ISSUER" --network "$NETWORK" -- \
+  mint --to "$(addr "$BUYER2")" --amount $((104 * UNIT)) >/dev/null 2>&1
+LAST_TX[$ISSUER]="$(latest_tx "$ISSUER" | cut -d' ' -f1)"
+call B6 parcela.pay_off "$BUYER2" --id "\\$PLAN_B"
+echo "   status: $(plan_field "$PLAN_B" "['status']") | total paid: $(plan_field "$PLAN_B" "['total_paid']")"
+
+# ---------------------------------------------------------------- plan C
+step "C0. a second merchant with no BRLT trustline"
+if [ "$(has_trustline "$MERCHANT2")" = "True" ]; then
+  # left over from an earlier run: send the BRLT back and remove the trustline
+  left="$(balance "$MERCHANT2")"
+  if [ "${left:-0}" -gt 0 ]; then
+    stellar contract invoke --id "$ASSET_ID" --source "$MERCHANT2" --network "$NETWORK" -- \
+      transfer --from "$(addr "$MERCHANT2")" --to "$(addr "$ISSUER")" --amount "$left" >/dev/null 2>&1
+  fi
+  stellar tx new change-trust --source "$MERCHANT2" --line "$BRLT_ASSET" --limit 0 --network "$NETWORK" >/dev/null
+  LAST_TX[$MERCHANT2]="$(latest_tx "$MERCHANT2" | cut -d' ' -f1)"
+fi
+echo "   $MERCHANT2 has a BRLT trustline: $(has_trustline "$MERCHANT2")"
+
+DUE_C=$(( $(date +%s) + 25 ))
+step "C1. it sells one installment of 50 BRLT to the buyer"
+out="$(npx ctg invoke parcela.create_plan --network "$NETWORK" --source "$MERCHANT2" -- \
+  --merchant "$MERCHANT2" --buyer "$BUYER" --installment "\\$((50 * UNIT))" --count "\\1" \
+  --period "\\60" --grace "\\30" --late_fee "\\$UNIT" --first_due "\\$DUE_C" 2>&1 |
+  grep -v -e UNDICI-EHPA -e trace-warnings)"
+PLAN_C="$(echo "$out" | tail -1 | grep -oE '[0-9]+$')"
+echo "   plan id: $PLAN_C"
+record_fee C1 parcela.create_plan "$MERCHANT2"
+call C2 parcela.accept_plan "$BUYER" --id "\\$PLAN_C"
+
+step "C3. due: the buyer pays, but the merchant can't receive BRLT. The payment is held, not reverted"
+wait_until "$DUE_C"
+call C3 parcela.collect "$KEEPER" --id "\\$PLAN_C"
+echo "   status: $(plan_field "$PLAN_C" "['status']") | held for $MERCHANT2: $(view parcela.held --who "$MERCHANT2" | grep -oE '[0-9]+' | tail -1)"
+
+step "C4. the merchant adds a BRLT trustline and claims the payment"
+stellar tx new change-trust --source "$MERCHANT2" --line "$BRLT_ASSET" --network "$NETWORK" >/dev/null
+LAST_TX[$MERCHANT2]="$(latest_tx "$MERCHANT2" | cut -d' ' -f1)"
+call C4 parcela.claim "$MERCHANT2" --to "$MERCHANT2"
+echo "   held for $MERCHANT2 now: $(view parcela.held --who "$MERCHANT2" | grep -oE '[0-9]+' | tail -1)"
+show_balances "$MERCHANT2" "$BUYER" "$BUYER2" "$KEEPER"
 
 step "fees recorded in $FEES"
 cat "$FEES"
